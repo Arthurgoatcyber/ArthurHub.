@@ -1,0 +1,858 @@
+
+--==================================================
+--       ARTHUR HUB V5 | BLUE NEON
+--       Mobile Optimized Edition
+--==================================================
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+local UIS = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
+
+local Player = Players.LocalPlayer
+local PlayerGui = Player:WaitForChild("PlayerGui")
+
+-- CONFIG
+local BLUE = Color3.fromRGB(0, 145, 255)
+local DARK = Color3.fromRGB(10, 13, 21)
+local PANEL = Color3.fromRGB(21, 27, 39)
+local WHITE = Color3.fromRGB(240, 245, 255)
+
+local SETTINGS_FILE = "ArthurHubV5.json"
+
+local Settings = {
+    LowGraphics = false,
+    ReduceEffects = false,
+    Notifications = true,
+    CompactMode = false,
+
+    AutoJoin = false,
+    AutoStart = false,
+    AutoSkip = false,
+    AutoAbility = false,
+    AutoPlace = false,
+    AutoUpgrade = false,
+
+    EnableMacros = false,
+    LoopMacro = false,
+    SaveMap = false,
+    AutoModifier = false,
+    Webhook = false,
+
+    InterfaceScale = 100
+}
+
+--==================================================
+-- SAVE / LOAD
+--==================================================
+
+local function SaveSettings()
+    if type(writefile) ~= "function" then
+        return false
+    end
+
+    return pcall(function()
+        writefile(
+            SETTINGS_FILE,
+            HttpService:JSONEncode(Settings)
+        )
+    end)
+end
+
+local function LoadSettings()
+    if type(readfile) ~= "function"
+    or type(isfile) ~= "function" then
+        return
+    end
+
+    pcall(function()
+        if isfile(SETTINGS_FILE) then
+            local data = HttpService:JSONDecode(
+                readfile(SETTINGS_FILE)
+            )
+
+            if type(data) == "table" then
+                for key, value in pairs(Settings) do
+                    if type(data[key]) == type(value) then
+                        Settings[key] = data[key]
+                    end
+                end
+            end
+        end
+    end)
+end
+
+LoadSettings()
+
+--==================================================
+-- NOTIFICATIONS
+--==================================================
+
+local function Notify(message)
+    if not Settings.Notifications then
+        return
+    end
+
+    pcall(function()
+        game:GetService("StarterGui"):SetCore(
+            "SendNotification",
+            {
+                Title = "ARTHUR HUB V5",
+                Text = message,
+                Duration = 3
+            }
+        )
+    end)
+end
+
+--==================================================
+-- GRAPHICS OPTIMIZER
+--==================================================
+
+local Original = {}
+local GraphicsConnection
+local GraphicsBusy = false
+
+local function Remember(object, property)
+    Original[object] = Original[object] or {}
+
+    if Original[object][property] == nil then
+        local success, value = pcall(function()
+            return object[property]
+        end)
+
+        if success then
+            Original[object][property] = value
+        end
+    end
+end
+
+local function Change(object, property, value)
+    Remember(object, property)
+
+    pcall(function()
+        object[property] = value
+    end)
+end
+
+local function IsEffect(object)
+    return object:IsA("ParticleEmitter")
+        or object:IsA("Trail")
+        or object:IsA("Beam")
+        or object:IsA("Smoke")
+        or object:IsA("Fire")
+        or object:IsA("Sparkles")
+        or object:IsA("PostEffect")
+end
+
+local function OptimizeObject(object)
+    if Settings.ReduceEffects or Settings.LowGraphics then
+        if IsEffect(object) then
+            Change(object, "Enabled", false)
+        end
+    end
+
+    if Settings.LowGraphics and object:IsA("BasePart") then
+        Change(object, "CastShadow", false)
+    end
+end
+
+local function RestoreGraphics()
+    if GraphicsConnection then
+        GraphicsConnection:Disconnect()
+        GraphicsConnection = nil
+    end
+
+    for object, properties in pairs(Original) do
+        if object.Parent then
+            for property, value in pairs(properties) do
+                pcall(function()
+                    object[property] = value
+                end)
+            end
+        end
+    end
+
+    table.clear(Original)
+end
+
+local function ApplyGraphics()
+    if GraphicsBusy then
+        return
+    end
+
+    GraphicsBusy = true
+
+    local objects = game:GetDescendants()
+
+    for index, object in ipairs(objects) do
+        OptimizeObject(object)
+
+        -- Process in batches to reduce mobile freezes.
+        if index % 150 == 0 then
+            task.wait()
+        end
+    end
+
+    if Settings.LowGraphics then
+        Change(Lighting, "GlobalShadows", false)
+        Change(Lighting, "FogEnd", 100000)
+    end
+
+    GraphicsBusy = false
+
+    if Settings.LowGraphics or Settings.ReduceEffects then
+        if GraphicsConnection then
+            GraphicsConnection:Disconnect()
+        end
+
+        GraphicsConnection =
+            game.DescendantAdded:Connect(function(object)
+                OptimizeObject(object)
+            end)
+    end
+end
+
+local function UpdateGraphics()
+    RestoreGraphics()
+
+    if Settings.LowGraphics or Settings.ReduceEffects then
+        task.spawn(ApplyGraphics)
+    end
+end
+
+--==================================================
+-- GUI
+--==================================================
+
+local old = PlayerGui:FindFirstChild("ArthurHubV5")
+if old then
+    old:Destroy()
+end
+
+local GUI = Instance.new("ScreenGui")
+GUI.Name = "ArthurHubV5"
+GUI.ResetOnSpawn = false
+GUI.DisplayOrder = 999
+GUI.Parent = PlayerGui
+
+local Main = Instance.new("Frame")
+Main.Size = UDim2.new(0.92, 0, 0, 430)
+Main.Position = UDim2.new(0.04, 0, 0.15, 0)
+Main.BackgroundColor3 = DARK
+Main.BorderSizePixel = 0
+Main.Parent = GUI
+
+local MainCorner = Instance.new("UICorner")
+MainCorner.CornerRadius = UDim.new(0, 14)
+MainCorner.Parent = Main
+
+local Border = Instance.new("UIStroke")
+Border.Color = BLUE
+Border.Thickness = 1.5
+Border.Parent = Main
+
+local Scale = Instance.new("UIScale")
+Scale.Scale = math.clamp(
+    Settings.InterfaceScale / 100, 0.75, 1
+)
+Scale.Parent = Main
+
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1, 0, 0, 48)
+Header.BackgroundColor3 = Color3.fromRGB(7, 11, 19)
+Header.BorderSizePixel = 0
+Header.Parent = Main
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(0.7, 0, 1, 0)
+Title.Position = UDim2.new(0, 13, 0, 0)
+Title.BackgroundTransparency = 1
+Title.Text = "⚡ ARTHUR HUB V5"
+Title.TextColor3 = BLUE
+Title.TextSize = 18
+Title.Font = Enum.Font.GothamBold
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.Parent = Header
+
+local function HeaderButton(text, x, color)
+    local button = Instance.new("TextButton")
+    button.Size = UDim2.fromOffset(35, 35)
+    button.Position = UDim2.new(1, x, 0, 6)
+    button.BackgroundTransparency = 1
+    button.Text = text
+    button.TextColor3 = color
+    button.TextSize = 22
+    button.Font = Enum.Font.GothamBold
+    button.Parent = Header
+    return button
+end
+
+local Minimize = HeaderButton("—", -78, WHITE)
+local Close = HeaderButton("×", -40, Color3.fromRGB(255, 80, 80))
+
+--==================================================
+-- MOBILE DRAG
+--==================================================
+
+local dragging = false
+local dragStart
+local startPosition
+
+Header.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+    or input.UserInputType == Enum.UserInputType.MouseButton1 then
+
+        dragging = true
+        dragStart = input.Position
+        startPosition = Main.Position
+    end
+end)
+
+UIS.InputChanged:Connect(function(input)
+    if dragging and (
+        input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseMovement
+    ) then
+        local delta = input.Position - dragStart
+
+        Main.Position = UDim2.new(
+            startPosition.X.Scale,
+            startPosition.X.Offset + delta.X,
+            startPosition.Y.Scale,
+            startPosition.Y.Offset + delta.Y
+        )
+    end
+end)
+
+UIS.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch
+    or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = false
+    end
+end)
+
+--==================================================
+-- MINIMIZE
+--==================================================
+
+local Open = Instance.new("TextButton")
+Open.Size = UDim2.fromOffset(115, 40)
+Open.Position = UDim2.new(0, 10, 0.5, 0)
+Open.BackgroundColor3 = DARK
+Open.Text = "⚡ ARTHUR"
+Open.TextColor3 = BLUE
+Open.TextSize = 15
+Open.Font = Enum.Font.GothamBold
+Open.Visible = false
+Open.Parent = GUI
+
+local openCorner = Instance.new("UICorner")
+openCorner.CornerRadius = UDim.new(0, 10)
+openCorner.Parent = Open
+
+local openBorder = Instance.new("UIStroke")
+openBorder.Color = BLUE
+openBorder.Parent = Open
+
+Minimize.MouseButton1Click:Connect(function()
+    Main.Visible = false
+    Open.Visible = true
+end)
+
+Open.MouseButton1Click:Connect(function()
+    Main.Visible = true
+    Open.Visible = false
+end)
+
+--==================================================
+-- SIDEBAR
+--==================================================
+
+local Sidebar = Instance.new("ScrollingFrame")
+Sidebar.Size = UDim2.new(0, 125, 1, -55)
+Sidebar.Position = UDim2.new(0, 0, 0, 50)
+Sidebar.BackgroundColor3 = Color3.fromRGB(9, 13, 21)
+Sidebar.BorderSizePixel = 0
+Sidebar.ScrollBarThickness = 2
+Sidebar.ScrollBarImageColor3 = BLUE
+Sidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
+Sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
+Sidebar.Parent = Main
+
+local SideLayout = Instance.new("UIListLayout")
+SideLayout.Padding = UDim.new(0, 6)
+SideLayout.Parent = Sidebar
+
+local SidePadding = Instance.new("UIPadding")
+SidePadding.PaddingTop = UDim.new(0, 7)
+SidePadding.PaddingLeft = UDim.new(0, 5)
+SidePadding.PaddingRight = UDim.new(0, 5)
+SidePadding.Parent = Sidebar
+
+--==================================================
+-- CONTENT
+--==================================================
+
+local Content = Instance.new("ScrollingFrame")
+Content.Size = UDim2.new(1, -135, 1, -62)
+Content.Position = UDim2.new(0, 130, 0, 55)
+Content.BackgroundTransparency = 1
+Content.BorderSizePixel = 0
+Content.ScrollBarThickness = 3
+Content.ScrollBarImageColor3 = BLUE
+Content.AutomaticCanvasSize = Enum.AutomaticSize.Y
+Content.CanvasSize = UDim2.new(0, 0, 0, 0)
+Content.Parent = Main
+
+local PageLayout = Instance.new("UIListLayout")
+PageLayout.Padding = UDim.new(0, 8)
+PageLayout.Parent = Content
+
+local Padding = Instance.new("UIPadding")
+Padding.PaddingTop = UDim.new(0, 5)
+Padding.PaddingLeft = UDim.new(0, 4)
+Padding.PaddingRight = UDim.new(0, 4)
+Padding.PaddingBottom = UDim.new(0, 10)
+Padding.Parent = Content
+
+--==================================================
+-- TABS
+--==================================================
+
+local Tabs = {
+    "Lobby",
+    "Match",
+    "Auto Play",
+    "Macros",
+    "Macros Map",
+    "Modifiers",
+    "Webhook",
+    "Misc",
+    "Info"
+}
+
+local Buttons = {}
+local Pages = {}
+
+local function ClearPage()
+    for _, object in ipairs(Content:GetChildren()) do
+        if object:IsA("GuiObject")
+        and object ~= PageLayout
+        and object ~= Padding then
+            object:Destroy()
+        end
+    end
+end
+
+--==================================================
+-- COMPONENTS
+--==================================================
+
+local function Section(text)
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, -5, 0, 28)
+    label.BackgroundTransparency = 1
+    label.Text = text
+    label.TextColor3 = BLUE
+    label.TextSize = 15
+    label.Font = Enum.Font.GothamBold
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Parent = Content
+end
+
+local function Info(text)
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, -5, 0, 44)
+    label.BackgroundColor3 = PANEL
+    label.Text = text
+    label.TextColor3 = WHITE
+    label.TextSize = 12
+    label.Font = Enum.Font.Gotham
+    label.TextWrapped = true
+    label.Parent = Content
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 8)
+    corner.Parent = label
+end
+
+--==================================================
+-- TOGGLE
+--==================================================
+
+local function Toggle(name, key, callback)
+    local button = Instance.new("TextButton")
+    button.Size = UDim2.new(1, -5, 0, 42)
+    button.BackgroundColor3 = PANEL
+    button.Text = ""
+    button.AutoButtonColor = false
+    button.Parent = Content
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 8)
+    corner.Parent = button
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(0.72, 0, 1, 0)
+    label.Position = UDim2.new(0, 10, 0, 0)
+    label.BackgroundTransparency = 1
+    label.Text = name
+    label.TextColor3 = WHITE
+    label.TextSize = 12
+    label.Font = Enum.Font.Gotham
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Parent = button
+
+    local switch = Instance.new("Frame")
+    switch.Size = UDim2.fromOffset(36, 19)
+    switch.Position = UDim2.new(1, -46, 0.5, -9)
+    switch.BackgroundColor3 = Color3.fromRGB(70, 73, 82)
+    switch.Parent = button
+
+    local switchCorner = Instance.new("UICorner")
+    switchCorner.CornerRadius = UDim.new(1, 0)
+    switchCorner.Parent = switch
+
+    local circle = Instance.new("Frame")
+    circle.Size = UDim2.fromOffset(15, 15)
+    circle.Position = UDim2.new(0, 2, 0, 2)
+    circle.BackgroundColor3 = WHITE
+    circle.Parent = switch
+
+    local circleCorner = Instance.new("UICorner")
+    circleCorner.CornerRadius = UDim.new(1, 0)
+    circleCorner.Parent = circle
+
+    local function Refresh()
+        local active = Settings[key] == true
+
+        TweenService:Create(
+            switch,
+            TweenInfo.new(0.15),
+            {
+                BackgroundColor3 = active
+                    and BLUE
+                    or Color3.fromRGB(70, 73, 82)
+            }
+        ):Play()
+
+        TweenService:Create(
+            circle,
+            TweenInfo.new(0.15),
+            {
+                Position = active
+                    and UDim2.new(1, -17, 0, 2)
+                    or UDim2.new(0, 2, 0, 2)
+            }
+        ):Play()
+    end
+
+    Refresh()
+
+    button.Activated:Connect(function()
+        Settings[key] = not Settings[key]
+
+        Refresh()
+
+        if callback then
+            callback(Settings[key])
+        end
+
+        SaveSettings()
+
+        Notify(name .. (Settings[key] and " ON" or " OFF"))
+    end)
+end
+
+--==================================================
+-- REAL SCALE SLIDER
+--==================================================
+
+local function Slider(name, min, max, default, callback)
+    local value = default
+
+    local holder = Instance.new("Frame")
+    holder.Size = UDim2.new(1, -5, 0, 55)
+    holder.BackgroundColor3 = PANEL
+    holder.Parent = Content
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 8)
+    corner.Parent = holder
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, -15, 0, 24)
+    label.Position = UDim2.new(0, 8, 0, 2)
+    label.BackgroundTransparency = 1
+    label.TextColor3 = WHITE
+    label.TextSize = 12
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Parent = holder
+
+    local bar = Instance.new("TextButton")
+    bar.Size = UDim2.new(1, -20, 0, 8)
+    bar.Position = UDim2.new(0, 10, 0, 36)
+    bar.BackgroundColor3 = Color3.fromRGB(60, 65, 75)
+    bar.Text = ""
+    bar.Parent = holder
+
+    local fill = Instance.new("Frame")
+    fill.BackgroundColor3 = BLUE
+    fill.Parent = bar
+
+    local function SetValue(newValue)
+        value = math.clamp(
+            math.floor(newValue),
+            min,
+            max
+        )
+
+        local percent = (value - min) / (max - min)
+
+        fill.Size = UDim2.new(percent, 0, 1, 0)
+        label.Text = name .. ": " .. value .. "%"
+
+        if callback then
+            callback(value)
+        end
+    end
+
+    local function Update(input)
+        local percent = math.clamp(
+            (input.Position.X - bar.AbsolutePosition.X)
+            / math.max(bar.AbsoluteSize.X, 1),
+            0, 1
+        )
+
+        SetValue(min + (max - min) * percent)
+    end
+
+    local activeInput
+
+    bar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            activeInput = input
+            Update(input)
+        end
+    end)
+
+    UIS.InputChanged:Connect(function(input)
+        if activeInput then
+            if input.UserInputType == Enum.UserInputType.Touch
+            or input.UserInputType == Enum.UserInputType.MouseMovement then
+                Update(input)
+            end
+        end
+    end)
+
+    UIS.InputEnded:Connect(function(input)
+        if input == activeInput
+        or input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            activeInput = nil
+        end
+    end)
+
+    SetValue(default)
+end
+
+--==================================================
+-- PAGES
+--==================================================
+
+Pages["Lobby"] = function()
+    Section("LOBBY SETTINGS")
+    Toggle("Auto Join", "AutoJoin")
+    Toggle("Auto Start", "AutoStart")
+
+    Info("Os controles de lobby precisam de integração com as funções permitidas pelo jogo.")
+end
+
+Pages["Match"] = function()
+    Section("MATCH SETTINGS")
+    Toggle("Auto Skip Waves", "AutoSkip")
+    Toggle("Auto Ability", "AutoAbility")
+
+    Info("Configurações salvas. As ações automáticas ainda precisam de integração.")
+end
+
+Pages["Auto Play"] = function()
+    Section("AUTO PLAY")
+    Toggle("Auto Place", "AutoPlace")
+    Toggle("Auto Upgrade", "AutoUpgrade")
+
+    Info("Posicionamento e upgrades automáticos não estão implementados nesta versão.")
+end
+
+Pages["Macros"] = function()
+    Section("MACRO SETTINGS")
+    Toggle("Enable Macros", "EnableMacros")
+    Toggle("Loop Macro", "LoopMacro")
+
+    Info("Gravador e reprodutor de macros ainda não implementados.")
+end
+
+Pages["Macros Map"] = function()
+    Section("MAP SETTINGS")
+    Toggle("Save Map Configuration", "SaveMap")
+
+    Info("Salvamento de posições ainda precisa de integração específica.")
+end
+
+Pages["Modifiers"] = function()
+    Section("MODIFIER SETTINGS")
+    Toggle("Auto Modifier", "AutoModifier")
+
+    Info("Seleção automática de modificadores ainda não implementada.")
+end
+
+Pages["Webhook"] = function()
+    Section("WEBHOOK SETTINGS")
+    Toggle("Enable Webhook", "Webhook")
+
+    Info("Webhook não configurado. Não coloque senhas ou tokens neste script.")
+end
+
+Pages["Misc"] = function()
+    Section("PERFORMANCE")
+
+    Toggle("Low Graphics", "LowGraphics", function()
+        UpdateGraphics()
+    end)
+
+    Toggle("Reduce Effects", "ReduceEffects", function()
+        UpdateGraphics()
+    end)
+
+    Toggle("Notifications", "Notifications")
+
+    Toggle("Compact Mode", "CompactMode", function(enabled)
+        Main.Size = enabled
+            and UDim2.new(0.92, 0, 0, 350)
+            or UDim2.new(0.92, 0, 0, 430)
+    end)
+
+    Section("INTERFACE")
+
+    Slider(
+        "Interface Scale",
+        75,
+        100,
+        Settings.InterfaceScale,
+        function(value)
+            Settings.InterfaceScale = value
+            Scale.Scale = value / 100
+            SaveSettings()
+        end
+    )
+
+    Info("Otimização visual local. O ganho de FPS depende do aparelho e do jogo.")
+end
+
+Pages["Info"] = function()
+    Section("ABOUT")
+
+    Info("ARTHUR HUB V5 - BLUE NEON")
+    Info("Creator: Arthur")
+    Info("Version: 5.0")
+    Info("Mobile Optimized Interface")
+    Info("Graphics Optimizer")
+    Info("Settings Save System")
+
+    Section("SAVE")
+
+    local button = Instance.new("TextButton")
+    button.Size = UDim2.new(1, -5, 0, 42)
+    button.BackgroundColor3 = BLUE
+    button.Text = "SAVE SETTINGS"
+    button.TextColor3 = WHITE
+    button.Font = Enum.Font.GothamBold
+    button.TextSize = 13
+    button.Parent = Content
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 8)
+    corner.Parent = button
+
+    button.Activated:Connect(function()
+        if SaveSettings() then
+            Notify("Configurações salvas!")
+        else
+            Notify("Armazenamento indisponível.")
+        end
+    end)
+end
+
+--==================================================
+-- TAB SYSTEM
+--==================================================
+
+local function ShowTab(name)
+    ClearPage()
+
+    for tab, button in pairs(Buttons) do
+        button.BackgroundColor3 = tab == name
+            and Color3.fromRGB(15, 65, 115)
+            or Color3.fromRGB(9, 13, 21)
+    end
+
+    Content.CanvasPosition = Vector2.new(0, 0)
+
+    if Pages[name] then
+        Pages[name]()
+    end
+end
+
+for _, name in ipairs(Tabs) do
+    local button = Instance.new("TextButton")
+
+    button.Size = UDim2.new(1, 0, 0, 36)
+    button.BackgroundColor3 = Color3.fromRGB(9, 13, 21)
+    button.Text = name
+    button.TextColor3 = WHITE
+    button.TextSize = 11
+    button.Font = Enum.Font.GothamMedium
+    button.Parent = Sidebar
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 7)
+    corner.Parent = button
+
+    Buttons[name] = button
+
+    button.Activated:Connect(function()
+        ShowTab(name)
+    end)
+end
+
+--==================================================
+-- CLOSE / CLEANUP
+--==================================================
+
+local function Cleanup()
+    RestoreGraphics()
+    SaveSettings()
+    GUI:Destroy()
+end
+
+Close.Activated:Connect(Cleanup)
+
+--==================================================
+-- INITIALIZE
+--==================================================
+
+if Settings.LowGraphics or Settings.ReduceEffects then
+    UpdateGraphics()
+end
+
+if Settings.CompactMode then
+    Main.Size = UDim2.new(0.92, 0, 0, 350)
+end
+
+ShowTab("Lobby")
+
+print("ARTHUR HUB V5 carregado!")
+Notify("Bem-vindo ao ARTHUR HUB V5!")
